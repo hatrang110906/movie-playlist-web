@@ -1,0 +1,396 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Movie Playlist Manager</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="container">
+    <h1>Movie Playlist Manager</h1>
+
+    <div class="top-grid">
+      <div class="card">
+        <h2 id="form-title">Add Movie</h2>
+        <form id="movie-form">
+          <div class="form-group">
+            <label for="title">Title</label>
+            <input id="title" type="text" placeholder="Enter movie title" required />
+          </div>
+
+          <div class="form-group">
+            <label for="genre">Genre</label>
+            <input id="genre" type="text" placeholder="Enter genre" required />
+          </div>
+
+          <div class="row">
+            <div class="form-group">
+              <label for="year">Year</label>
+              <input id="year" type="number" placeholder="2024" required />
+            </div>
+
+            <div class="form-group">
+              <label for="rating">Rating</label>
+              <input id="rating" type="number" step="0.1" placeholder="8.5" required />
+            </div>
+          </div>
+
+          <div class="button-row">
+            <button type="submit" class="btn primary" id="submit-btn">Add Movie</button>
+            <button type="button" class="btn" id="reset-btn">Reset</button>
+          </div>
+        </form>
+      </div>
+
+      <div class="card">
+        <h2>Controls</h2>
+
+        <div class="form-group">
+          <label for="search">Search by title or genre</label>
+          <input id="search" type="text" placeholder="Search..." />
+        </div>
+
+        <div class="button-row">
+          <button class="btn" id="prev-btn">Previous</button>
+          <button class="btn" id="next-btn">Next</button>
+          <button class="btn" id="sort-btn">Sort A-Z</button>
+          <button class="btn danger" id="clear-btn">Clear All</button>
+        </div>
+
+        <div class="status-box">
+          <strong>Status:</strong>
+          <p id="status-message">Ready.</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="main-grid">
+      <div class="card">
+        <h2>Movie List</h2>
+        <div id="movie-list" class="movie-list"></div>
+      </div>
+
+      <div class="side-panel">
+        <div class="card">
+          <h2>Current Movie</h2>
+          <div id="current-movie"></div>
+        </div>
+
+        <div class="card">
+          <h2>Favorite Movies</h2>
+          <div id="favorite-list"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let movies = [
+      { id: 1, title: "Interstellar", genre: "Sci-Fi", year: 2014, rating: 8.6, favorite: false },
+      { id: 2, title: "Titanic", genre: "Romance", year: 1997, rating: 7.8, favorite: false },
+      { id: 3, title: "Avatar", genre: "Sci-Fi", year: 2009, rating: 7.9, favorite: false },
+      { id: 4, title: "Avengers", genre: "Action", year: 2012, rating: 8.0, favorite: false },
+      { id: 5, title: "Oppenheimer", genre: "Drama", year: 2023, rating: 8.7, favorite: false }
+    ];
+
+    let nextId = 6;
+    let currentId = movies.length ? movies[0].id : null;
+    let editingId = null;
+
+    const movieForm = document.getElementById("movie-form");
+    const titleInput = document.getElementById("title");
+    const genreInput = document.getElementById("genre");
+    const yearInput = document.getElementById("year");
+    const ratingInput = document.getElementById("rating");
+    const searchInput = document.getElementById("search");
+    const statusMessage = document.getElementById("status-message");
+    const movieList = document.getElementById("movie-list");
+    const currentMovieBox = document.getElementById("current-movie");
+    const favoriteList = document.getElementById("favorite-list");
+    const formTitle = document.getElementById("form-title");
+    const submitBtn = document.getElementById("submit-btn");
+
+    function normalizeText(text) {
+      return String(text || "").trim().replace(/\s+/g, " ").toLowerCase();
+    }
+
+    function setStatus(message) {
+      statusMessage.textContent = message;
+    }
+
+    function isValidYear(year) {
+      const n = Number(year);
+      return Number.isInteger(n) && n >= 1888 && n <= 2100;
+    }
+
+    function isValidRating(rating) {
+      const n = Number(rating);
+      return !isNaN(n) && n >= 0 && n <= 10;
+    }
+
+    function resetForm() {
+      movieForm.reset();
+      editingId = null;
+      formTitle.textContent = "Add Movie";
+      submitBtn.textContent = "Add Movie";
+    }
+
+    function getCurrentIndex() {
+      return movies.findIndex(m => m.id === currentId);
+    }
+
+    function getCurrentMovie() {
+      return movies.find(m => m.id === currentId) || null;
+    }
+
+    function render() {
+      const keyword = normalizeText(searchInput.value);
+      const filteredMovies = keyword
+        ? movies.filter(m =>
+            normalizeText(m.title).includes(keyword) ||
+            normalizeText(m.genre).includes(keyword)
+          )
+        : movies;
+
+      movieList.innerHTML = "";
+      if (filteredMovies.length === 0) {
+        movieList.innerHTML = '<p class="empty">No movies found.</p>';
+      } else {
+        filteredMovies.forEach(movie => {
+          const isCurrent = movie.id === currentId;
+
+          const card = document.createElement("div");
+          card.className = "movie-card" + (isCurrent ? " current" : "");
+
+          card.innerHTML = `
+            <div class="movie-header">
+              <div>
+                <h3>${movie.title}</h3>
+                <p>ID: ${movie.id} | ${movie.genre} | ${movie.year} | Rating: ${movie.rating}</p>
+                ${movie.favorite ? '<span class="fav-badge">Favorite</span>' : ''}
+                ${isCurrent ? '<span class="current-badge">Current</span>' : ''}
+              </div>
+              <div class="actions">
+                <button class="btn small" onclick="setCurrentMovie(${movie.id})">Set Current</button>
+                <button class="btn small" onclick="editMovie(${movie.id})">Edit</button>
+                <button class="btn small" onclick="toggleFavorite(${movie.id})">Favorite</button>
+                <button class="btn small danger" onclick="deleteMovie(${movie.id})">Delete</button>
+              </div>
+            </div>
+          `;
+
+          movieList.appendChild(card);
+        });
+      }
+
+      const currentMovie = getCurrentMovie();
+      if (!currentMovie) {
+        currentMovieBox.innerHTML = '<p class="empty">No current movie selected.</p>';
+      } else {
+        currentMovieBox.innerHTML = `
+          <div class="current-box">
+            <h3>${currentMovie.title}</h3>
+            <p><strong>ID:</strong> ${currentMovie.id}</p>
+            <p><strong>Genre:</strong> ${currentMovie.genre}</p>
+            <p><strong>Year:</strong> ${currentMovie.year}</p>
+            <p><strong>Rating:</strong> ${currentMovie.rating}</p>
+            <p><strong>Favorite:</strong> ${currentMovie.favorite ? "Yes" : "No"}</p>
+          </div>
+        `;
+      }
+
+      const favorites = movies.filter(m => m.favorite);
+      favoriteList.innerHTML = "";
+      if (favorites.length === 0) {
+        favoriteList.innerHTML = '<p class="empty">No favorite movies found.</p>';
+      } else {
+        favorites.forEach(movie => {
+          const item = document.createElement("div");
+          item.className = "favorite-item";
+          item.innerHTML = `
+            <strong>${movie.title}</strong>
+            <p>${movie.genre} • ${movie.year}</p>
+          `;
+          favoriteList.appendChild(item);
+        });
+      }
+    }
+
+    function setCurrentMovie(id) {
+      const found = movies.find(m => m.id === id);
+      if (!found) {
+        setStatus("Movie not found.");
+        return;
+      }
+      currentId = id;
+      setStatus("Current movie set successfully.");
+      render();
+    }
+
+    function editMovie(id) {
+      const movie = movies.find(m => m.id === id);
+      if (!movie) {
+        setStatus("Movie not found.");
+        return;
+      }
+
+      editingId = id;
+      titleInput.value = movie.title;
+      genreInput.value = movie.genre;
+      yearInput.value = movie.year;
+      ratingInput.value = movie.rating;
+
+      formTitle.textContent = "Update Movie";
+      submitBtn.textContent = "Save Update";
+      setStatus("Editing movie: " + movie.title);
+    }
+
+    function deleteMovie(id) {
+      const index = movies.findIndex(m => m.id === id);
+      if (index === -1) {
+        setStatus("Movie not found.");
+        return;
+      }
+
+      movies.splice(index, 1);
+
+      if (movies.length === 0) {
+        currentId = null;
+      } else if (id === currentId) {
+        if (index < movies.length) currentId = movies[index].id;
+        else currentId = movies[movies.length - 1].id;
+      }
+
+      if (editingId === id) resetForm();
+      setStatus("Deleted successfully.");
+      render();
+    }
+
+    function toggleFavorite(id) {
+      const movie = movies.find(m => m.id === id);
+      if (!movie) {
+        setStatus("Movie not found.");
+        return;
+      }
+      movie.favorite = !movie.favorite;
+      setStatus("Favorite status updated.");
+      render();
+    }
+
+    function nextMovie() {
+      const index = getCurrentIndex();
+      if (index === -1) {
+        setStatus("No current movie selected.");
+        return;
+      }
+      if (index === movies.length - 1) {
+        setStatus("No next movie.");
+        return;
+      }
+      currentId = movies[index + 1].id;
+      setStatus("Moved to next movie.");
+      render();
+    }
+
+    function previousMovie() {
+      const index = getCurrentIndex();
+      if (index === -1) {
+        setStatus("No current movie selected.");
+        return;
+      }
+      if (index === 0) {
+        setStatus("No previous movie.");
+        return;
+      }
+      currentId = movies[index - 1].id;
+      setStatus("Moved to previous movie.");
+      render();
+    }
+
+    function sortMoviesAZ() {
+      if (movies.length < 2) {
+        setStatus("List is too short to sort.");
+        return;
+      }
+      movies.sort((a, b) => normalizeText(a.title).localeCompare(normalizeText(b.title)));
+      setStatus("Sorted successfully (A-Z).");
+      render();
+    }
+
+    function clearAllMovies() {
+      movies = [];
+      currentId = null;
+      resetForm();
+      setStatus("All movies cleared.");
+      render();
+    }
+
+    movieForm.addEventListener("submit", function (e) {
+      e.preventDefault();
+
+      const title = titleInput.value.trim().replace(/\s+/g, " ");
+      const genre = genreInput.value.trim().replace(/\s+/g, " ");
+      const year = Number(yearInput.value);
+      const rating = Number(ratingInput.value);
+
+      if (!title) {
+        setStatus("Movie title cannot be empty.");
+        return;
+      }
+
+      if (!genre) {
+        setStatus("Genre cannot be empty.");
+        return;
+      }
+
+      if (!isValidYear(year)) {
+        setStatus("Invalid year. Please enter a value from 1888 to 2100.");
+        return;
+      }
+
+      if (!isValidRating(rating)) {
+        setStatus("Invalid rating. Please enter a value from 0 to 10.");
+        return;
+      }
+
+      if (editingId !== null) {
+        const movie = movies.find(m => m.id === editingId);
+        if (!movie) {
+          setStatus("Movie not found.");
+          return;
+        }
+        movie.title = title;
+        movie.genre = genre;
+        movie.year = year;
+        movie.rating = rating;
+        setStatus("Updated successfully.");
+      } else {
+        const newMovie = {
+          id: nextId++,
+          title,
+          genre,
+          year,
+          rating,
+          favorite: false
+        };
+        movies.push(newMovie);
+        if (movies.length === 1) currentId = newMovie.id;
+        setStatus("Added successfully.");
+      }
+
+      resetForm();
+      render();
+    });
+
+    searchInput.addEventListener("input", render);
+    document.getElementById("next-btn").addEventListener("click", nextMovie);
+    document.getElementById("prev-btn").addEventListener("click", previousMovie);
+    document.getElementById("sort-btn").addEventListener("click", sortMoviesAZ);
+    document.getElementById("clear-btn").addEventListener("click", clearAllMovies);
+    document.getElementById("reset-btn").addEventListener("click", resetForm);
+
+    render();
+  </script>
+</body>
+</html>
